@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { CubeState, Move, Order } from '../cube/types';
 import { faceletRenders, DISPLAY_COLOR } from '../cube/render-map';
 import { applyMove } from '../cube/moves';
+import { resolveHighlightedFacelets } from './highlight';
 
 export interface CubeHandle {
   setStateInstant: (s: CubeState) => void;
@@ -44,7 +45,8 @@ export const CubeCanvas = forwardRef<CubeHandle, Props>(function CubeCanvas(
     camera: THREE.PerspectiveCamera;
     controls: OrbitControls;
     cubeGroup: THREE.Group;
-    stickerMat: Map<number, THREE.MeshBasicMaterial>;
+    stickerMat: Map<number, THREE.MeshStandardMaterial>;
+    highlighted: Set<number>;
     cubelets: { group: THREE.Group; grid: [number, number, number] }[];
     state: CubeState;
     raf: number;
@@ -82,7 +84,7 @@ export const CubeCanvas = forwardRef<CubeHandle, Props>(function CubeCanvas(
 
     sceneApi.current = {
       renderer, scene, camera, controls, cubeGroup,
-      stickerMat: new Map(), cubelets: [], state: initial, raf: 0,
+      stickerMat: new Map(), highlighted: new Set(), cubelets: [], state: initial, raf: 0,
     };
 
     buildCubelets(order);
@@ -129,6 +131,7 @@ export const CubeCanvas = forwardRef<CubeHandle, Props>(function CubeCanvas(
     // 清空旧的
     api.cubeGroup.clear();
     api.stickerMat.clear();
+    api.highlighted.clear();
     api.cubelets = [];
 
     const gridScale = gridScaleOf(ord);
@@ -155,7 +158,11 @@ export const CubeCanvas = forwardRef<CubeHandle, Props>(function CubeCanvas(
       group.add(body);
       for (const idx of indices) {
         const r = renders[idx];
-        const mat = new THREE.MeshBasicMaterial({ color: DISPLAY_COLOR[api.state.facelets[idx]] });
+        const mat = new THREE.MeshStandardMaterial({
+          color: 0x000000,
+          roughness: 1,
+          metalness: 0,
+        });
         const sticker = new THREE.Mesh(new THREE.PlaneGeometry(stickerSize, stickerSize), mat);
         const n = r.normal;
         sticker.position.set(n[0] * cubeletSize / 2 + 0.001 * n[0], n[1] * cubeletSize / 2 + 0.001 * n[1], n[2] * cubeletSize / 2 + 0.001 * n[2]);
@@ -173,7 +180,13 @@ export const CubeCanvas = forwardRef<CubeHandle, Props>(function CubeCanvas(
     const api = sceneApi.current;
     if (!api) return;
     for (const [idx, mat] of api.stickerMat) {
-      mat.color.set(DISPLAY_COLOR[s.facelets[idx]]);
+      const color = s.facelets[idx];
+      if (!color) continue;
+      const on = api.highlighted.has(idx);
+      // 底色走 emissive，接近原来的无光照平涂；命中块提高 emissive 形成高亮。
+      mat.color.set('#000000');
+      mat.emissive.set(DISPLAY_COLOR[color]);
+      mat.emissiveIntensity = on ? 1.65 : 0.95;
     }
   }
 
@@ -185,7 +198,12 @@ export const CubeCanvas = forwardRef<CubeHandle, Props>(function CubeCanvas(
       for (const c of api.cubelets) c.group.rotation.set(0, 0, 0);
       recolor(s);
     },
-    highlight: () => { /* 预留：高亮目标块 */ },
+    highlight: (facelets: number[]) => {
+      const api = sceneApi.current;
+      if (!api) return;
+      api.highlighted = new Set(resolveHighlightedFacelets(facelets, order));
+      recolor(api.state);
+    },
     animateMoves: async (moves: Move[], stepMs: number) => {
       const api = sceneApi.current;
       if (!api) return;

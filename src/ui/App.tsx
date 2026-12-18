@@ -16,11 +16,8 @@ export default function App() {
   const handleOrderChange = useCallback((o: Order) => {
     if (o === order) return;
     setOrder(o);
-    // CubeCanvas 在 order 变化时重建；逻辑状态复位
-    setTimeout(() => {
-      cubeRef.current?.setStateInstant(solved(o));
-    }, 0);
-    solver.reset();
+    // reset(o) only updates the hook. key={order} remounts the canvas at solved(order).
+    solver.reset(o);
   }, [order, solver]);
 
   return (
@@ -45,10 +42,13 @@ export default function App() {
             order={order}
             mode={solver.mode}
             busy={solver.busy}
+            guideMode={solver.guideMode}
+            onGuideModeChange={solver.setGuideMode}
             onOrderChange={handleOrderChange}
             onScramble={solver.scramble}
             onStartGuide={solver.startGuide}
             onReset={solver.reset}
+            onUndo={solver.undo}
             onManual={(m) => solver.applyManual([m])}
           />
           {solver.mode === 'guiding' && solver.solution && (
@@ -56,9 +56,14 @@ export default function App() {
               solution={solver.solution}
               stepIndex={solver.stepIndex}
               busy={solver.busy}
+              guideMode={solver.guideMode}
+              miss={solver.miss}
+              hint={solver.hint}
+              matched={solver.matched}
               onNext={solver.nextStep}
               onPrev={solver.prevStep}
               onPlayAll={solver.playAll}
+              onReSolve={solver.reSolve}
             />
           )}
           {solver.mode !== 'guiding' && (
@@ -69,6 +74,7 @@ export default function App() {
                 <li>点「打乱」，魔方会按标准流程随机打乱</li>
                 <li>想自己练就用计时器（空格开始/停止）</li>
                 <li>卡住了点「还原引导」，跟着一步步走，每步都讲为什么</li>
+                <li>练习模式自己拧当前这一步，演示模式才会自动播放公式。</li>
               </ol>
             </div>
           )}
